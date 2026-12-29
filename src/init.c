@@ -5,7 +5,6 @@
 #include <proto/exec.h>
 #include <proto/expansion.h>
 #include <proto/devicetree.h>
-#include <proto/gic400.h>
 #include <proto/mailbox.h>
 #include <inline/alib.h>
 #include <resources/mailbox.h>
@@ -16,20 +15,6 @@
 
 extern const char deviceName[];
 extern const char deviceIdString[];
-
-void EMMC_InterruptHandler(REGARG(struct EMMCBase *EMMCBase, "a1"), REGARG(struct ExecBase *SysBase, "a6"))
-{
-    struct EMMCUnit *unit = EMMCBase->emmc_CurrentUnit;
-    uint32_t irpts = rd32(EMMCBase->emmc_Regs, EMMC_INTERRUPT);
-    //bug("[brcm-emmc] Interrupt received, irpts = %08lx\n", irpts);
-    if (unit != NULL) {
-        EMMCBase->emmc_LastInterrupt = irpts;
-        //bug("[brcm-emmc] Signalling task %08lx with signal %08lx\n", (ULONG)unit->su_Unit.unit_MsgPort.mp_SigTask, 1 << unit->su_InterruptSignal);
-        Signal(unit->su_Unit.unit_MsgPort.mp_SigTask, 1 << unit->su_InterruptSignal);
-    }
-    /* Mask interrupts again */
-    wr32(EMMCBase->emmc_Regs, EMMC_IRPT_EN, 0);
-}
 
 void* memcpy(void *dest, const void *source, long unsigned int size)
 {
@@ -246,7 +231,6 @@ APTR Init(struct ExecBase *SysBase asm("a6"))
 
             if (EMMCBase->emmc_Verbose > 0) {
                 bug("[brcm-emmc] EMMC regs at %08lx\n", (ULONG)EMMCBase->emmc_Regs);
-                bug("[brcm-emmc] Interrupt %ld type %ld\n", EMMCBase->emmc_IntNumber, EMMCBase->emmc_IntType);
                 bug("[brcm-emmc] DMA reaches %08lx to %08lx\n", EMMCBase->emmc_DMAStart, EMMCBase->emmc_DMAEnd);
             }
 
@@ -278,18 +262,9 @@ APTR Init(struct ExecBase *SysBase asm("a6"))
             {
                 AddDevice((struct Device *)EMMCBase);
 
-                struct Library *GIC400_Base =
-                    EMMCBase->emmc_UseInterrupts && EMMCBase->emmc_IntNumber ? OpenLibrary("gic400.library", 0) : NULL;
-                if (GIC400_Base) {
-                    EMMCBase->emmc_Interrupt.is_Node.ln_Type = NT_INTERRUPT;
-                    EMMCBase->emmc_Interrupt.is_Node.ln_Name = EMMCBase->emmc_Device.dd_Library.lib_Node.ln_Name;
-                    EMMCBase->emmc_Interrupt.is_Data = EMMCBase;
-                    EMMCBase->emmc_Interrupt.is_Code = (APTR)EMMC_InterruptHandler;
-
-                    AddIntServerEx(EMMCBase->emmc_IntNumber, 0, FALSE, &EMMCBase->emmc_Interrupt);
-                } else {
+                /* Without the interrupt the driver polls */
+                if (EMMCBase->emmc_UseInterrupts && !add_interrupt(EMMCBase))
                     EMMCBase->emmc_UseInterrupts = 0;
-                }
 
                 /* Enable eMMC clock */
                 if (!EMMCBase->emmc_IsBCM2712)

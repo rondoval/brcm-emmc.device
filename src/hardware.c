@@ -5,11 +5,6 @@
 #include "emmc.h"
 #include "hardware.h"
 
-/* First two cells of an interrupt of the GIC: <type number flags> */
-#define GIC_TYPE_SPI    0
-#define GIC_SPI_BASE    32
-#define GIC_PPI_BASE    16
-
 /* Finds the first pin in "gpios" of a node: <&controller pin flags>. FALSE if there is none */
 static BOOL find_pin(APTR key, struct DTReference *gpio, APTR DeviceTreeBase)
 {
@@ -66,21 +61,6 @@ static void find_led(struct EMMCBase *EMMCBase, APTR DeviceTreeBase)
     EMMCBase->emmc_LedActiveLow = gpio.cells > 1 && (gpio.args[1] & GPIO_ACTIVE_LOW) != 0;
 }
 
-static void find_interrupt(struct EMMCBase *EMMCBase, APTR sd, APTR DeviceTreeBase)
-{
-    struct DTInterrupt interrupt;
-
-    if (DT_GetInterrupt(sd, 0, &interrupt) != DTERR_OK)
-        return;
-
-    if (interrupt.cells != 3 || !DT_IsCompatible(interrupt.controller, "arm,gic-400"))
-        return;
-
-    EMMCBase->emmc_IntType = interrupt.specifier[2] & 0xf;
-    EMMCBase->emmc_IntNumber =
-        interrupt.specifier[1] + (interrupt.specifier[0] == GIC_TYPE_SPI ? GIC_SPI_BASE : GIC_PPI_BASE);
-}
-
 /* The memory that the controller reaches, with addresses for the 32 bits of an ADMA2 descriptor: the range with the table */
 static void find_dma_range(struct EMMCBase *EMMCBase, APTR sd, APTR DeviceTreeBase)
 {
@@ -114,7 +94,7 @@ void find_hardware(struct EMMCBase *EMMCBase, APTR DeviceTreeBase)
     }
 
     DT_GetRegAddress(sd, 0, &EMMCBase->emmc_Regs, NULL);
-    find_interrupt(EMMCBase, sd, DeviceTreeBase);
+    DT_GetInterrupt(sd, 0, &EMMCBase->emmc_DTInterrupt);
     find_dma_range(EMMCBase, sd, DeviceTreeBase);
     find_led(EMMCBase, DeviceTreeBase);
 }

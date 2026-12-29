@@ -197,6 +197,7 @@ uint32_t wait_for_interrupt(struct EMMCBase *EMMCBase, uint32_t mask, uint32_t t
         SendIO((struct IORequest *)unit->su_TimeReq);
 
         /* Unmask interrupts we are waiting for */
+        EMMCBase->emmc_IntMask = mask;
         wr32(EMMCBase->emmc_Regs, EMMC_IRPT_EN, mask);
         
         ULONG recived;
@@ -206,13 +207,17 @@ uint32_t wait_for_interrupt(struct EMMCBase *EMMCBase, uint32_t mask, uint32_t t
             //bug("[brcm-emmc] wait_for_interrupt timeout with status %08lx, signals %08lx\n", rd32(EMMCBase->emmc_Regs, EMMC_INTERRUPT), recived);
 
             wr32(EMMCBase->emmc_Regs, EMMC_IRPT_EN, 0);
+            EMMCBase->emmc_IntMask = 0;
             return rd32(EMMCBase->emmc_Regs, EMMC_INTERRUPT);
         }
         else
         {
             AbortIO((struct IORequest *)unit->su_TimeReq);
             WaitIO((struct IORequest *)unit->su_TimeReq);
-            
+
+            /* The interrupt handler has masked the interrupts */
+            EMMCBase->emmc_IntMask = 0;
+
             //bug("[brcm-emmc] wait_for_interrupt completed normally\n");
 
             return rd32(EMMCBase->emmc_Regs, EMMC_INTERRUPT);

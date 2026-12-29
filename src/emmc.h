@@ -9,6 +9,7 @@
 #include <exec/interrupts.h>
 #include <devices/timer.h>
 #include <libraries/configvars.h>
+#include <resources/devicetree.h>
 #include <common/compiler.h>
 #include <stdint.h>
 
@@ -96,8 +97,8 @@ struct EMMCBase {
     UBYTE               emmc_NeedEnsure;
     void *              emmc_BounceBuffer;
     
-    ULONG               emmc_IntNumber;
-    ULONG               emmc_IntType;
+    struct DTInterrupt  emmc_DTInterrupt;   /* the controller is NULL if there is no interrupt */
+    volatile ULONG      emmc_IntMask;       /* bits of EMMC_INTERRUPT a task waits for, 0 if none does. Only the task changes it */
     struct EMMCUnit *   emmc_CurrentUnit;
     UBYTE               emmc_IsBCM2712;
     APTR                emmc_GioAon;
@@ -463,6 +464,9 @@ static inline BOOL emmc_dma_reaches(const void *buffer, ULONG length, const stru
            length <= EMMCBase->emmc_DMAEnd - address;
 }
 
+/* Adds the server for the interrupt of the controller. Returns FALSE if there is none, then the driver has to poll */
+BOOL add_interrupt(struct EMMCBase *EMMCBase);
+ULONG EMMC_InterruptHandler(REGARG(struct EMMCBase *EMMCBase, "a1"), REGARG(struct ExecBase *SysBase, "a6"));
 void led(int on, struct EMMCBase *EMMCBase);
 void int_do_io(struct IORequest *io , struct EMMCBase * EMMCBase);
 void emmc_cmd(ULONG command, ULONG arg, ULONG timeout, struct EMMCBase *EMMCBase);
